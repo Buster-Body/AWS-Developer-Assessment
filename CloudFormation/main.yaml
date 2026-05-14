@@ -1,0 +1,27 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Scansource developer assesment - Buster Body
+
+Resources:
+  Authorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref ApiGateway
+      # AuthorizerCredentialsArn: String
+      # AuthorizerPayloadFormatVersion: String
+      # AuthorizerResultTtlInSeconds: Integer
+      AuthorizerType: JWT
+      # AuthorizerUri: String
+      # EnableSimpleResponses: Boolean
+      # IdentitySource: 
+      #   - String
+      # IdentityValidationExpression: String
+      # JwtConfiguration: 
+      #   JWTConfiguration
+      Name: !Sub ${AWS::Region}-${AWS::StackName}-Auth
+
+  ApiGateway:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub ${AWS::Region}-${AWS::StackName}-ApiGateway
+      Description: Developer Assesment API Gateway
+      ProtocolType: HTTP
