@@ -3,10 +3,20 @@ Description: Scansource developer assesment - Buster Body
 
 Resources:
 
+  CognitoUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref CognitoUserPool
+      ClientName: !Sub ${AWS::Region}-${AWS::StackName}-UserPoolClient
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
   CognitoUserPool:
     Type: AWS::Cognito::UserPool
     Properties:
-      AccountRecoverySetting: 
+      AccountRecoverySetting:
         RecoveryMechanisms:
           - Name: admin_only
             Priority: 1
@@ -28,18 +38,12 @@ Resources:
     Type: AWS::ApiGatewayV2::Authorizer
     Properties:
       ApiId: !Ref ApiGateway
-      # AuthorizerCredentialsArn: String
-      # AuthorizerPayloadFormatVersion: String
-      # AuthorizerResultTtlInSeconds: Integer
       AuthorizerType: JWT
-      # AuthorizerUri: String
-      # EnableSimpleResponses: Boolean
-      # IdentitySource: 
-      #   - String
-      # IdentityValidationExpression: String
-      JwtConfiguration: 
-        Audience: 
-          - !Ref CognitoUserPool
+      IdentitySource:
+        - "$request.header.Authorization"
+      JwtConfiguration:
+        Audience:
+          - !Ref CognitoUserPoolClient
         Issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPool}/
       Name: !Sub ${AWS::Region}-${AWS::StackName}-Auth
 
