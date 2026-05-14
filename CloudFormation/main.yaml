@@ -12,24 +12,7 @@ Resources:
             Priority: 1
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true
-      # AliasAttributes: 
-      #   - String
-      AutoVerifiedAttributes:
-        - email
       DeletionProtection: Active
-      # DeviceConfiguration: 
-      #   DeviceConfiguration
-      # EmailAuthenticationMessage: String
-      # EmailAuthenticationSubject: String
-      # EmailConfiguration: 
-      #   EmailConfiguration
-      # EmailVerificationMessage: String
-      # EmailVerificationSubject: String
-      # EnabledMfas: 
-      #   - String
-      # LambdaConfig: 
-      #   LambdaConfig
-      # MfaConfiguration: String
       Policies:
         PasswordPolicy:
           MinimumLength: 8
@@ -39,30 +22,7 @@ Resources:
           RequireSymbols: true
           RequireUppercase: true
           TemporaryPasswordValidityDays: 1
-
-      # Schema: 
-      #   - SchemaAttribute
-      # SmsAuthenticationMessage: String
-      # SmsConfiguration: 
-      #   SmsConfiguration
-      # SmsVerificationMessage: String
-      # UserAttributeUpdateSettings: 
-      #   UserAttributeUpdateSettings
-      # UsernameAttributes: 
-      #   - String
-      # UsernameConfiguration: 
-      #   UsernameConfiguration
-      # UserPoolAddOns: 
-      #   UserPoolAddOns
       UserPoolName: !Sub ${AWS::Region}-${AWS::StackName}-UserPool
-      # UserPoolTags: 
-      #   Key: Value
-      # UserPoolTier: String
-      # VerificationMessageTemplate: 
-      #   VerificationMessageTemplate
-      # WebAuthnFactorConfiguration: String
-      # WebAuthnRelyingPartyID: String
-      # WebAuthnUserVerification: String
 
   Authorizer:
     Type: AWS::ApiGatewayV2::Authorizer
@@ -77,8 +37,10 @@ Resources:
       # IdentitySource: 
       #   - String
       # IdentityValidationExpression: String
-      # JwtConfiguration: 
-      #   JWTConfiguration
+      JwtConfiguration: 
+        Audience: 
+          - !Ref CognitoUserPool
+        Issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPool}/
       Name: !Sub ${AWS::Region}-${AWS::StackName}-Auth
 
   ApiGateway:
