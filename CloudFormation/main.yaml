@@ -34,6 +34,13 @@ Resources:
           TemporaryPasswordValidityDays: 1
       UserPoolName: !Sub ${AWS::Region}-${AWS::StackName}-UserPool
 
+  ApiGateway:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub ${AWS::Region}-${AWS::StackName}-ApiGateway
+      Description: Developer Assesment API Gateway
+      ProtocolType: HTTP
+
   Authorizer:
     Type: AWS::ApiGatewayV2::Authorizer
     Properties:
@@ -47,9 +54,9 @@ Resources:
         Issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPool}/
       Name: !Sub ${AWS::Region}-${AWS::StackName}-Auth
 
-  ApiGateway:
-    Type: AWS::ApiGatewayV2::Api
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
     Properties:
-      Name: !Sub ${AWS::Region}-${AWS::StackName}-ApiGateway
-      Description: Developer Assesment API Gateway
-      ProtocolType: HTTP
+      ApiId: !Ref ApiGateway
+      StageName: $default
+      AutoDeploy: true
