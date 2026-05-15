@@ -38,7 +38,7 @@ Resources:
             Priority: 1
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true
-      DeletionProtection: Active
+      DeletionProtection: ACTIVE
       Policies:
         PasswordPolicy:
           MinimumLength: 8
