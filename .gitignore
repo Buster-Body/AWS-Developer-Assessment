@@ -1,0 +1,17 @@
+# Assessment instructions (not part of the submission)
+instructions.md
+
+# TypeScript — dependencies and compiled output
+Lambdas/Typescript/node_modules/
+Lambdas/Typescript/dist/
+
+# Python — bytecode cache
+Lambdas/Python/__pycache__/
+Lambdas/Python/*.pyc
+
+# Lambda deployment packages
+*.zip
+
+# Environment
+.env
+.env.*
