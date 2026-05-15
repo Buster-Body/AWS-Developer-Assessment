@@ -112,7 +112,7 @@ Resources:
     Properties:
       FunctionName: !Sub ${AWS::StackName}-weather
       Runtime: nodejs20.x
-      Handler: OpenWeatherApi.handler
+      Handler: dist/OpenWeatherApi.handler
       Role: !GetAtt LambdaExecutionRole.Arn
       Code:
         S3Bucket: !Ref LambdaCodeBucket
