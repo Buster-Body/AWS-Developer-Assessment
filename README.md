@@ -30,7 +30,7 @@ All requests require a valid Cognito JWT token in the `Authorization` header. Un
 | `CognitoUserPool` | `AWS::Cognito::UserPool` | Manages user identities and issues JWT tokens |
 | `CognitoUserPoolClient` | `AWS::Cognito::UserPoolClient` | App client used to authenticate and retrieve tokens |
 | `ApiGateway` | `AWS::ApiGatewayV2::Api` | HTTP API — the public entry point |
-| `ApiAuthorizer` | `AWS::ApiGatewayV2::Authorizer` | Validates Cognito JWT on every request |
+| `Authorizer` | `AWS::ApiGatewayV2::Authorizer` | Validates Cognito JWT on every request |
 | `ApiStage` | `AWS::ApiGatewayV2::Stage` | Default deployment stage with auto-deploy |
 | `LambdaExecutionRole` | `AWS::IAM::Role` | Execution role shared by both Lambda functions |
 | `WeatherFunction` | `AWS::Lambda::Function` | TypeScript — calls OpenWeatherMap API |
@@ -39,7 +39,6 @@ All requests require a valid Cognito JWT token in the `Authorization` header. Un
 | `CountryIntegration` | `AWS::ApiGatewayV2::Integration` | Connects `/country` route to CountryFunction |
 | `WeatherRoute` | `AWS::ApiGatewayV2::Route` | `GET /weather` endpoint with Cognito authorizer |
 | `CountryRoute` | `AWS::ApiGatewayV2::Route` | `GET /country` endpoint with Cognito authorizer |
-| `WeatherApiKeySecret` | `AWS::SecretsManager::Secret` | Stores the OpenWeatherMap API key securely |
 
 ---
 
@@ -47,14 +46,14 @@ All requests require a valid Cognito JWT token in the `Authorization` header. Un
 
 ### Lambda 1 — OpenWeatherMap (TypeScript)
 - **URL:** https://openweathermap.org/api
-- **Auth:** API key (stored in AWS Secrets Manager)
+- **Auth:** API key stored in AWS Secrets Manager
 - **Endpoint used:** `GET /data/2.5/weather?q={city}&appid={apiKey}`
 - **Free tier:** Yes
 
 ### Lambda 2 — REST Countries (Python)
 - **URL:** https://restcountries.com
 - **Auth:** None required
-- **Endpoint used:** `GET /v3.1/name/{country}`
+- **Endpoint used:** `GET /v3.1/alpha/{code}`
 - **Free tier:** Yes (public API)
 
 ---
@@ -62,64 +61,96 @@ All requests require a valid Cognito JWT token in the `Authorization` header. Un
 ## Prerequisites
 
 - AWS CLI installed and configured (`aws configure`)
-- AWS SAM CLI or CloudFormation CLI
-- Node.js 20.x (for TypeScript Lambda build)
-- Python 3.12 (for Python Lambda)
-- An OpenWeatherMap API key (free at https://openweathermap.org/api)
+- Node.js 20.x
+- Python 3.12
+- An OpenWeatherMap API key — free tier at https://openweathermap.org/api
+- An S3 bucket in your target region to store Lambda deployment packages
 
 ---
 
 ## Deployment
 
-### 1. Store your OpenWeatherMap API key
+### 1. Store your OpenWeatherMap API key in Secrets Manager
+
+Replace `YOUR_STACK_NAME` with whatever you plan to name your CloudFormation stack, and `YOUR_REGION` with your target region (e.g. `us-east-2`).
 
 ```bash
 aws secretsmanager create-secret \
-  --name openweathermap-api-key \
+  --region YOUR_REGION \
+  --name "YOUR_STACK_NAME/openweathermap" \
   --secret-string '{"apiKey":"YOUR_API_KEY_HERE"}'
 ```
 
-### 2. Build the TypeScript Lambda
+### 2. Create an S3 bucket for Lambda packages
 
 ```bash
-cd Lambdas/lambda1
-npm install
-npm run build
+aws s3 mb s3://YOUR_BUCKET_NAME --region YOUR_REGION
 ```
 
-### 3. Deploy the CloudFormation stack
+### 3. Build and package the TypeScript Lambda
+
+```bash
+cd Lambdas/Typescript
+npm install
+npm run build
+zip -r weather-lambda.zip dist/ node_modules/ package.json
+```
+
+### 4. Package the Python Lambda
+
+```bash
+cd Lambdas/Python
+mkdir -p /tmp/country-lambda
+cp lambda_function.py /tmp/country-lambda/
+pip install -r requirements.txt -t /tmp/country-lambda/
+cd /tmp/country-lambda && zip -r ~/path/to/repo/Lambdas/Python/country-lambda.zip .
+```
+
+### 5. Upload both zips to S3
+
+```bash
+aws s3 cp Lambdas/Typescript/weather-lambda.zip s3://YOUR_BUCKET_NAME/
+aws s3 cp Lambdas/Python/country-lambda.zip s3://YOUR_BUCKET_NAME/
+```
+
+### 6. Deploy the CloudFormation stack
 
 ```bash
 aws cloudformation deploy \
+  --region YOUR_REGION \
   --template-file CloudFormation/main.yaml \
-  --stack-name scansource-dev-assessment \
-  --capabilities CAPABILITY_IAM
+  --stack-name YOUR_STACK_NAME \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides LambdaCodeBucket=YOUR_BUCKET_NAME
 ```
 
-### 4. Get the stack outputs
+### 7. Get the stack outputs
 
 ```bash
 aws cloudformation describe-stacks \
-  --stack-name scansource-dev-assessment \
+  --region YOUR_REGION \
+  --stack-name YOUR_STACK_NAME \
   --query "Stacks[0].Outputs"
 ```
+
+Note the `ApiUrl`, `UserPoolId`, and `UserPoolClientId` — you'll need these to create users and test the API.
 
 ---
 
 ## Creating a Test User
 
 ```bash
-# Get the User Pool ID and Client ID from stack outputs, then:
-
-# Create a user
+# Create the user
 aws cognito-idp admin-create-user \
-  --user-pool-id <UserPoolId> \
+  --region YOUR_REGION \
+  --user-pool-id YOUR_USER_POOL_ID \
   --username test@example.com \
   --temporary-password Temp1234!
 
 # Set a permanent password
 aws cognito-idp admin-set-user-password \
-  --user-pool-id <UserPoolId> \
+  --region YOUR_REGION \
+  --user-pool-id YOUR_USER_POOL_ID \
   --username test@example.com \
   --password Test1234! \
   --permanent
@@ -133,51 +164,63 @@ aws cognito-idp admin-set-user-password \
 
 ```bash
 aws cognito-idp initiate-auth \
+  --region YOUR_REGION \
   --auth-flow USER_PASSWORD_AUTH \
-  --client-id <ClientId> \
+  --client-id YOUR_CLIENT_ID \
   --auth-parameters USERNAME=test@example.com,PASSWORD=Test1234!
 ```
 
-Copy the `IdToken` from the response.
+Copy the `IdToken` from the response. Tokens are valid for 1 hour.
 
-### Call the endpoints
+### Option A — curl
 
 ```bash
 # Weather endpoint
-curl -H "Authorization: <IdToken>" \
-  "https://<ApiUrl>/weather?city=London"
+curl -H "Authorization: YOUR_ID_TOKEN" \
+  "https://YOUR_API_URL/weather?city=Greenville,SC,US"
 
 # Country endpoint
-curl -H "Authorization: <IdToken>" \
-  "https://<ApiUrl>/country?name=Canada"
+curl -H "Authorization: YOUR_ID_TOKEN" \
+  "https://YOUR_API_URL/country?code=US"
 ```
+
+### Option B — REST Client (VS Code)
+
+Install the **REST Client** extension (`humao.rest-client`) from the Extensions panel. Open `test.http` at the root of the repo, fill in `@baseUrl` and `@token` at the top of the file, then click **Send Request** above any request block.
 
 ### Expected responses
 
-**GET /weather?city=London**
+**GET /weather?city=Greenville,SC,US**
 ```json
 {
-  "city": "London",
-  "temperature": 15.2,
-  "description": "partly cloudy",
-  "humidity": 72
+  "city": "Greenville",
+  "temperature": 22.4,
+  "feels_like": 21.8,
+  "description": "clear sky",
+  "humidity": 55,
+  "wind_speed": 3.1
 }
 ```
 
-**GET /country?name=Canada**
+**GET /country?code=US**
 ```json
 {
-  "name": "Canada",
-  "capital": "Ottawa",
-  "population": 38005238,
-  "region": "Americas"
+  "name": "United States",
+  "capital": "Washington, D.C.",
+  "region": "Americas",
+  "subregion": "North America",
+  "population": 329484123,
+  "area": 9372610,
+  "currencies": ["United States dollar"],
+  "languages": ["English"],
+  "flag": "🇺🇸"
 }
 ```
 
-### Unauthenticated request (expected 401)
+**Unauthenticated request (expect 401)**
 ```bash
-curl "https://<ApiUrl>/weather?city=London"
-# Returns: 401 Unauthorized
+curl "https://YOUR_API_URL/weather?city=London"
+# {"message":"Unauthorized"}
 ```
 
 ---
@@ -187,16 +230,28 @@ curl "https://<ApiUrl>/weather?city=London"
 ```
 /
 ├── README.md
+├── test.http                        # REST Client test file (requires VS Code extension)
 ├── CloudFormation/
-│   └── main.yaml           # All AWS infrastructure
+│   └── main.yaml                    # All AWS infrastructure
 └── Lambdas/
-    ├── lambda1/
-    │   └── index.ts        # TypeScript — OpenWeatherMap
-    └── lambda2/
-        └── lambda_function.py  # Python — REST Countries
+    ├── Typescript/
+    │   ├── OpenWeatherApi.ts        # Lambda 1 — OpenWeatherMap
+    │   ├── package.json
+    │   └── tsconfig.json
+    └── Python/
+        ├── lambda_function.py       # Lambda 2 — REST Countries
+        └── requirements.txt
 ```
 
 ---
+
+## Assumptions and Limitations
+
+- The Cognito User Pool is configured for admin-only user creation — there is no self-service signup. Users must be created via the AWS CLI or console.
+- The OpenWeatherMap API key must be stored in Secrets Manager manually before deploying the stack. The secret name must follow the pattern `{stackName}/openweathermap`.
+- Lambda deployment packages must be uploaded to S3 before deploying the CloudFormation stack. Updating the Lambda code after initial deployment requires re-uploading the zip and running `aws lambda update-function-code`.
+- The REST Countries API is a public third-party service with no SLA guarantee.
+
 
 ## Assumptions & Limitations
 
