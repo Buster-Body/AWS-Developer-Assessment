@@ -1,0 +1,58 @@
+# REST Client Test File
+# Requires the "REST Client" VS Code extension (humao.rest-client)
+# Install it from the Extensions panel (Ctrl+Shift+X) and search "REST Client"
+#
+# How to use:
+#   1. Deploy the CloudFormation stack and note the ApiUrl from the Outputs tab
+#   2. Create a Cognito user and run initiate-auth to get an IdToken (see README)
+#   3. Replace the two variables below with your values
+#   4. Click "Send Request" above any request block to run it
+
+@baseUrl = https://YOUR_API_GATEWAY_URL_HERE
+@token = YOUR_ID_TOKEN_HERE
+
+# -----------------------------------------------------------------------------
+# Weather - GET /weather (TypeScript Lambda -> OpenWeatherMap)
+# -----------------------------------------------------------------------------
+
+### Greenville, SC
+GET {{baseUrl}}/weather?city=Greenville,SC,US
+Authorization: {{token}}
+
+###
+
+### Missing city param (expect 400)
+GET {{baseUrl}}/weather
+Authorization: {{token}}
+
+###
+
+### No token (expect 401)
+GET {{baseUrl}}/weather?city=Greenville,SC,US
+
+# -----------------------------------------------------------------------------
+# Country - GET /country (Python Lambda -> REST Countries)
+# -----------------------------------------------------------------------------
+
+###
+
+### United States
+GET {{baseUrl}}/country?code=US
+Authorization: {{token}}
+
+###
+
+### Missing code param (expect 400)
+GET {{baseUrl}}/country
+Authorization: {{token}}
+
+###
+
+### Invalid code (expect 404)
+GET {{baseUrl}}/country?code=XX
+Authorization: {{token}}
+
+###
+
+### No token (expect 401)
+GET {{baseUrl}}/country?code=US
