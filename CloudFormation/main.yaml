@@ -72,7 +72,7 @@ Resources:
       JwtConfiguration:
         Audience:
           - !Ref CognitoUserPoolClient
-        Issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPool}/
+        Issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPool}
       Name: !Sub ${AWS::Region}-${AWS::StackName}-Auth
 
   ApiStage:
