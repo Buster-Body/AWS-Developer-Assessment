@@ -1,6 +1,22 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Scansource developer assesment - Buster Body
 
+Parameters:
+
+  LambdaCodeBucket:
+    Type: String
+    Description: S3 bucket containing Lambda deployment zip files
+
+  WeatherLambdaKey:
+    Type: String
+    Default: weather-lambda.zip
+    Description: S3 key for the TypeScript weather Lambda zip
+
+  CountryLambdaKey:
+    Type: String
+    Default: country-lambda.zip
+    Description: S3 key for the Python country Lambda zip
+
 Resources:
 
   CognitoUserPoolClient:
@@ -37,7 +53,7 @@ Resources:
   ApiGateway:
     Type: AWS::ApiGatewayV2::Api
     Properties:
-      Name:  !Sub ${AWS::Region}-${AWS::StackName}-ApiGateway
+      Name: !Sub ${AWS::Region}-${AWS::StackName}-ApiGateway
       Description: Developer Assesment API Gateway
       ProtocolType: HTTP
 
@@ -72,7 +88,7 @@ Resources:
     Properties:
       RoleName: !Sub ${AWS::Region}-${AWS::StackName}-LambdaExecutionRole
       AssumeRolePolicyDocument:
-        Version: "2012-10-17"
+        Version: '2012-10-17'
         Statement:
           - Effect: Allow
             Principal:
@@ -83,8 +99,111 @@ Resources:
       Policies:
         - PolicyName: SecretsManagerReadPolicy
           PolicyDocument:
-            Version: "2012-10-17"
+            Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AWS::Region}-${AWS::StackName}/*"
+                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AWS::StackName}/*
+
+  # ─── Lambda Functions ────────────────────────────────────────────────────────
+
+  WeatherFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-weather
+      Runtime: nodejs20.x
+      Handler: OpenWeatherApi.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: !Ref LambdaCodeBucket
+        S3Key: !Ref WeatherLambdaKey
+      Environment:
+        Variables:
+          SECRET_NAME: !Sub ${AWS::StackName}/openweathermap
+      Timeout: 10
+      MemorySize: 256
+
+  CountryFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-country
+      Runtime: python3.12
+      Handler: lambda_function.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: !Ref LambdaCodeBucket
+        S3Key: !Ref CountryLambdaKey
+      Timeout: 10
+      MemorySize: 256
+
+  # ─── API Gateway Integrations ─────────────────────────────────────────────────
+
+  WeatherIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ApiGateway
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt WeatherFunction.Arn
+      PayloadFormatVersion: '2.0'
+
+  CountryIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ApiGateway
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt CountryFunction.Arn
+      PayloadFormatVersion: '2.0'
+
+  # ─── API Gateway Routes ───────────────────────────────────────────────────────
+
+  WeatherRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ApiGateway
+      RouteKey: GET /weather
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Authorizer
+      Target: !Sub integrations/${WeatherIntegration}
+
+  CountryRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ApiGateway
+      RouteKey: GET /country
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Authorizer
+      Target: !Sub integrations/${CountryIntegration}
+
+  # ─── Lambda Invoke Permissions ────────────────────────────────────────────────
+
+  WeatherLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref WeatherFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/weather
+
+  CountryLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref CountryFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/country
+
+# ─── Outputs ──────────────────────────────────────────────────────────────────
+
+Outputs:
+
+  ApiUrl:
+    Description: Base URL for the API
+    Value: !Sub https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com
+
+  UserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref CognitoUserPool
+
+  UserPoolClientId:
+    Description: Cognito User Pool Client ID
+    Value: !Ref CognitoUserPoolClient
